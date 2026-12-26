@@ -1,0 +1,70 @@
+name: Upload Built APKs to Supabase
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download & Upload All 9 Neon Game APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SB_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SB_URL: https://rfqilrckgrmgciyncnui.supabase.co
+        run: |
+          set -e
+          mkdir -p /tmp/apks
+          # Fetch list of artifacts from run 51971181530
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github.v3+json" \
+            "https://api.github.com/repos/mohsinatiq628-boop/novaplay-games-apk/actions/runs/51971181530/artifacts?per_page=30" \
+            > /tmp/artifacts.json
+          python3 - << 'PY'
+          import json, os, subprocess, zipfile
+          with open("/tmp/artifacts.json") as f:
+              arts = json.load(f).get("artifacts", [])
+          mapping = {
+              "Cyber-Rider-2D-APK": "Cyber-Rider-2D.apk",
+              "Neon-Dash-2D-APK": "Neon-Dash-2D.apk",
+              "Neon-Orbit-2D-APK": "Neon-Orbit-2D.apk",
+              "Neon-Brick-2D-APK": "Neon-Brick-2D.apk",
+              "Neon-Snake-2D-APK": "Neon-Snake-2D.apk",
+              "Neon-Pong-2D-APK": "Neon-Pong-2D.apk",
+              "Neon-Invaders-2D-APK": "Neon-Invaders-2D.apk",
+              "Neon-Flap-2D-APK": "Neon-Flap-2D.apk",
+              "Neon-Dodge-2D-APK": "Neon-Dodge-2D.apk",
+          }
+          gh_token = os.environ["GH_TOKEN"]
+          sb_key = os.environ["SB_KEY"]
+          sb_url = os.environ["SB_URL"]
+          for a in arts:
+              name = a["name"]
+              apk_name = mapping.get(name)
+              if not apk_name:
+                  continue
+              zpath = f"/tmp/apks/{name}.zip"
+              subprocess.check_call([
+                  "curl", "-fsSL", "-H", f"Authorization: Bearer {gh_token}",
+                  "-o", zpath, a["archive_download_url"]
+              ])
+              with zipfile.ZipFile(zpath) as zf:
+                  entry = [n for n in zf.namelist() if n.endswith(".apk")][0]
+                  apk_bytes = zf.read(entry)
+              apk_path = f"/tmp/apks/{apk_name}"
+              with open(apk_path, "wb") as out:
+                  out.write(apk_bytes)
+              size_mb = len(apk_bytes) / (1024 * 1024)
+              print(f"Uploading {apk_name} ({size_mb:.2f} MB)...")
+              subprocess.check_call([
+                  "curl", "-fsSL", "-X", "POST",
+                  f"{sb_url}/storage/v1/object/apks/{apk_name}",
+                  "-H", f"apikey: {sb_key}",
+                  "-H", f"Authorization: Bearer {sb_key}",
+                  "-H", "Content-Type: application/vnd.android.package-archive",
+                  "-H", "x-upsert: true",
+                  "--data-binary", f"@{apk_path}"
+              ])
+              print(f"  OK: {apk_name} ({size_mb:.2f} MB)")
+          PY
