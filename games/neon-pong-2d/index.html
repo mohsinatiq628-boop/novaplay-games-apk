@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>NEON PONG 2D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #060313; color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #app {
+    position: relative;
+    width: 100%; max-width: 540px; height: 100%; max-height: 960px;
+    background: radial-gradient(circle at 50% 35%, #160a30 0%, #060313 72%);
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 64px 16px 24px;
+  }
+  #hud {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 14px; background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 14px;
+    font-weight: 800; z-index: 2;
+  }
+  .hud-block { display: flex; flex-direction: column; }
+  .hud-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+  .hud-val { font-size: 26px; color: #e0f2fe; text-shadow: 0 0 12px rgba(56, 189, 248, 0.7); }
+  .hud-val.pink { color: #f472b6; text-shadow: 0 0 12px rgba(244, 114, 182, 0.7); }
+  .hud-val.gold { color: #fde047; text-shadow: 0 0 12px rgba(250, 204, 21, 0.7); }
+  #canvasWrap {
+    position: relative; width: 100%; max-width: 480px; aspect-ratio: 3 / 4;
+    border-radius: 18px; border: 2px solid rgba(34, 211, 238, 0.5);
+    box-shadow: 0 0 36px rgba(34, 211, 238, 0.22), inset 0 0 28px rgba(0,0,0,0.75);
+    overflow: hidden; background: #070417;
+  }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(6, 3, 19, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .badge {
+    font-size: 12px; font-weight: 800; letter-spacing: 1.5px;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(34, 211, 238, 0.16); border: 1px solid #22d3ee; color: #67e8f9;
+    margin-bottom: 12px; text-transform: uppercase;
+  }
+  h1 {
+    font-size: 40px; font-weight: 900; letter-spacing: 1px;
+    background: linear-gradient(90deg, #22d3ee, #f472b6, #fde047);
+    -webkit-background-clip: text; color: transparent; margin-bottom: 6px;
+  }
+  .sub { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+  .skins-title { font-size: 12px; color: #94a3b8; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 8px; }
+  .skins { display: flex; gap: 10px; margin-bottom: 22px; flex-wrap: wrap; justify-content: center; }
+  .skin-card {
+    padding: 10px 12px; border-radius: 12px; border: 2px solid rgba(148,163,184,0.25);
+    background: rgba(15, 23, 42, 0.85); cursor: pointer; min-width: 104px;
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  .skin-card.active { transform: translateY(-2px); border-color: #fff; box-shadow: 0 0 18px rgba(255,255,255,0.22); }
+  .swatch { width: 34px; height: 14px; border-radius: 999px; margin: 0 auto 6px; }
+  .skin-name { font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .btn-play {
+    padding: 14px 44px; border: none; border-radius: 999px;
+    background: linear-gradient(90deg, #06b6d4, #ec4899);
+    color: #fff; font-size: 20px; font-weight: 900; letter-spacing: 1px;
+    cursor: pointer; box-shadow: 0 0 28px rgba(236, 72, 153, 0.5);
+  }
+  .stats-row { display: flex; gap: 16px; margin: 14px 0 22px; }
+  .stat-pill {
+    padding: 10px 18px; border-radius: 12px;
+    background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148,163,184,0.25);
+  }
+  .stat-pill b { display: block; font-size: 22px; color: #fde047; }
+  .stat-pill span { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
+  #hint { font-size: 13px; color: #94a3b8; font-weight: 700; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hud-block"><span class="hud-label">You</span><span id="pScore" class="hud-val">0</span></div>
+    <div class="hud-block" style="align-items:center;"><span class="hud-label">Rally</span><span id="rallyVal" class="hud-val gold">0</span></div>
+    <div class="hud-block" style="align-items:flex-end;"><span class="hud-label">AI</span><span id="aiScore" class="hud-val pink">0</span></div>
+  </div>
+
+  <div id="canvasWrap">
+    <canvas id="game" width="480" height="640"></canvas>
+
+    <div id="startOverlay" class="overlay">
+      <div class="badge">Day 8 • Pure Manual Reflex</div>
+      <h1>NEON PONG 2D</h1>
+      <div class="sub">First to 5 Wins • Zero AutoPilot • 3 Skins</div>
+      <div class="skins-title">Choose Your Paddle</div>
+      <div class="skins">
+        <div class="skin-card active" data-skin="cyan">
+          <div class="swatch" style="background:linear-gradient(90deg,#06b6d4,#67e8f9);box-shadow:0 0 10px #22d3ee;"></div>
+          <div class="skin-name">Plasma Cyan</div>
+        </div>
+        <div class="skin-card" data-skin="crimson">
+          <div class="swatch" style="background:linear-gradient(90deg,#ec4899,#fb7185);box-shadow:0 0 10px #f43f5e;"></div>
+          <div class="skin-name">Crimson Laser</div>
+        </div>
+        <div class="skin-card" data-skin="gold">
+          <div class="swatch" style="background:linear-gradient(90deg,#f59e0b,#fde047);box-shadow:0 0 10px #facc15;"></div>
+          <div class="skin-name">Solar Gold</div>
+        </div>
+      </div>
+      <button id="playBtn" class="btn-play">PLAY</button>
+    </div>
+
+    <div id="overOverlay" class="overlay hidden">
+      <div id="overBadge" class="badge" style="border-color:#f43f5e;color:#fda4af;background:rgba(244,63,94,0.18);">Match Over</div>
+      <h1 id="overTitle" style="background:linear-gradient(90deg,#fb7185,#f59e0b);-webkit-background-clip:text;">GAME OVER</h1>
+      <div class="stats-row">
+        <div class="stat-pill"><b id="finalMatch">0 - 0</b><span>Score</span></div>
+        <div class="stat-pill"><b id="finalBest">0</b><span>Best Rally</span></div>
+      </div>
+      <button id="retryBtn" class="btn-play">REMATCH</button>
+    </div>
+  </div>
+
+  <div id="hint">Drag / Touch / ◀ ▶ Keys • Beat the AI to 5!</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const startOverlay = document.getElementById('startOverlay');
+  const overOverlay = document.getElementById('overOverlay');
+  const overTitle = document.getElementById('overTitle');
+  const overBadge = document.getElementById('overBadge');
+  const pScoreEl = document.getElementById('pScore');
+  const aiScoreEl = document.getElementById('aiScore');
+  const rallyEl = document.getElementById('rallyVal');
+  const finalMatchEl = document.getElementById('finalMatch');
+  const finalBestEl = document.getElementById('finalBest');
+  const canvasWrap = document.getElementById('canvasWrap');
+
+  const SKINS = {
+    cyan:    { p: '#22d3ee', glow: '#06b6d4', border: 'rgba(34,211,238,0.55)' },
+    crimson: { p: '#fb7185', glow: '#ec4899', border: 'rgba(244,63,94,0.55)' },
+    gold:    { p: '#fde047', glow: '#f59e0b', border: 'rgba(250,204,21,0.55)' }
+  };
+
+  let activeSkin = 'cyan';
+  let bestRally = parseInt(localStorage.getItem('neon_pong_best_rally') || '0', 10);
+  const PAD_W = 112, PAD_H = 16;
+  let playerX = (W - PAD_W) / 2, aiX = (W - PAD_W) / 2;
+  let ball = { x: W / 2, y: H / 2, vx: 210, vy: 280, r: 10 };
+  let trail = [], particles = [];
+  let pScore = 0, aiScore = 0, rally = 0;
+  let running = false, keys = {}, animId = null, lastTs = 0;
+
+  function applySkin() {
+    const s = SKINS[activeSkin];
+    canvasWrap.style.borderColor = s.border;
+    canvasWrap.style.boxShadow = `0 0 36px ${s.glow}44, inset 0 0 28px rgba(0,0,0,0.75)`;
+  }
+
+  document.querySelectorAll('.skin-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.skin-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      activeSkin = card.dataset.skin;
+      applySkin();
+      draw();
+    });
+  });
+
+  function spawnSparks(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 190;
+      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color });
+    }
+  }
+
+  function resetBall(dirY = 1) {
+    ball.x = W / 2; ball.y = H / 2;
+    ball.vx = (Math.random() > 0.5 ? 1 : -1) * 190;
+    ball.vy = dirY * 270;
+    trail = [];
+    rally = 0;
+    rallyEl.textContent = '0';
+  }
+
+  function startMatch() {
+    pScore = 0; aiScore = 0; rally = 0;
+    playerX = (W - PAD_W) / 2; aiX = (W - PAD_W) / 2;
+    pScoreEl.textContent = '0'; aiScoreEl.textContent = '0'; rallyEl.textContent = '0';
+    particles = [];
+    resetBall(1);
+    startOverlay.classList.add('hidden');
+    overOverlay.classList.add('hidden');
+    running = true;
+    lastTs = performance.now();
+    if (animId) cancelAnimationFrame(animId);
+    if (!window._manualCapture) loop(lastTs);
+  }
+
+  window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+  function movePlayerTo(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const rel = (clientX - rect.left) / rect.width * W;
+    playerX = Math.max(8, Math.min(W - PAD_W - 8, rel - PAD_W / 2));
+  }
+  canvas.addEventListener('pointermove', e => { if (running) movePlayerTo(e.clientX); });
+  canvas.addEventListener('touchmove', e => { if (running) movePlayerTo(e.touches[0].clientX); }, { passive: true });
+
+  function endMatch(won) {
+    running = false;
+    overTitle.textContent = won ? 'YOU WIN!' : 'GAME OVER';
+    overBadge.textContent = won ? 'Champion' : 'Match Over';
+    finalMatchEl.textContent = `${pScore} - ${aiScore}`;
+    finalBestEl.textContent = bestRally;
+    overOverlay.classList.remove('hidden');
+  }
+
+  function step(dt) {
+    if (!running) return;
+    const pSpeed = 460;
+    if (keys['arrowleft'] || keys['a']) playerX -= pSpeed * dt;
+    if (keys['arrowright'] || keys['d']) playerX += pSpeed * dt;
+    playerX = Math.max(8, Math.min(W - PAD_W - 8, playerX));
+
+    // Adaptive AI paddle (fairly beatable)
+    const aiCenter = aiX + PAD_W / 2;
+    const aiSpeed = 235 + Math.min(110, rally * 10);
+    if (aiCenter < ball.x - 10) aiX += aiSpeed * dt;
+    else if (aiCenter > ball.x + 10) aiX -= aiSpeed * dt;
+    aiX = Math.max(8, Math.min(W - PAD_W - 8, aiX));
+
+    trail.push({ x: ball.x, y: ball.y });
+    if (trail.length > 14) trail.shift();
+
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    if (ball.x - ball.r < 6) { ball.x = 6 + ball.r; ball.vx = Math.abs(ball.vx); spawnSparks(ball.x, ball.y, '#67e8f9', 8); }
+    if (ball.x + ball.r > W - 6) { ball.x = W - 6 - ball.r; ball.vx = -Math.abs(ball.vx); spawnSparks(ball.x, ball.y, '#67e8f9', 8); }
+
+    // Player paddle collision (bottom)
+    const py = H - 38;
+    if (ball.vy > 0 && ball.y + ball.r >= py && ball.y - ball.r <= py + PAD_H &&
+        ball.x >= playerX - 6 && ball.x <= playerX + PAD_W + 6) {
+      const hit = ((ball.x - (playerX + PAD_W / 2)) / (PAD_W / 2));
+      rally++;
+      if (rally > bestRally) { bestRally = rally; localStorage.setItem('neon_pong_best_rally', String(bestRally)); }
+      rallyEl.textContent = rally;
+      ball.y = py - ball.r;
+      const spd = Math.min(540, Math.hypot(ball.vx, ball.vy) * 1.07);
+      ball.vx = hit * spd * 0.72;
+      ball.vy = -Math.sqrt(Math.max(12000, spd * spd - ball.vx * ball.vx));
+      spawnSparks(ball.x, py, SKINS[activeSkin].p, 16);
+    }
+
+    // AI paddle collision (top)
+    const ay = 22;
+    if (ball.vy < 0 && ball.y - ball.r <= ay + PAD_H && ball.y + ball.r >= ay &&
+        ball.x >= aiX - 6 && ball.x <= aiX + PAD_W + 6) {
+      const hit = ((ball.x - (aiX + PAD_W / 2)) / (PAD_W / 2));
+      ball.y = ay + PAD_H + ball.r;
+      const spd = Math.min(540, Math.hypot(ball.vx, ball.vy) * 1.04);
+      ball.vx = hit * spd * 0.68;
+      ball.vy = Math.sqrt(Math.max(12000, spd * spd - ball.vx * ball.vx));
+      spawnSparks(ball.x, ay + PAD_H, '#f472b6', 14);
+    }
+
+    if (ball.y > H + 20) {
+      aiScore++; aiScoreEl.textContent = aiScore;
+      spawnSparks(ball.x, H - 10, '#f43f5e', 24);
+      if (aiScore >= 5) endMatch(false); else resetBall(-1);
+    } else if (ball.y < -20) {
+      pScore++; pScoreEl.textContent = pScore;
+      spawnSparks(ball.x, 10, '#34d399', 24);
+      if (pScore >= 5) endMatch(true); else resetBall(1);
+    }
+
+    particles = particles.filter(p => p.life > 0.04);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2.2; }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#070417'; ctx.fillRect(0, 0, W, H);
+    // Center dashed court line
+    ctx.setLineDash([12, 12]);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 54, 0, Math.PI * 2); ctx.stroke();
+
+    // Ball trail
+    for (let i = 0; i < trail.length; i++) {
+      const a = (i + 1) / trail.length;
+      ctx.fillStyle = `rgba(253, 224, 71, ${a * 0.35})`;
+      ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, ball.r * a * 0.85, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // AI paddle (top)
+    ctx.save(); ctx.shadowColor = '#ec4899'; ctx.shadowBlur = 18; ctx.fillStyle = '#f472b6';
+    ctx.beginPath(); ctx.roundRect(aiX, 22, PAD_W, PAD_H, 8); ctx.fill(); ctx.restore();
+
+    // Player paddle (bottom, selected skin)
+    const sk = SKINS[activeSkin];
+    ctx.save(); ctx.shadowColor = sk.glow; ctx.shadowBlur = 20; ctx.fillStyle = sk.p;
+    ctx.beginPath(); ctx.roundRect(playerX, H - 38, PAD_W, PAD_H, 8); ctx.fill(); ctx.restore();
+
+    // Ball
+    ctx.save(); ctx.shadowColor = '#fde047'; ctx.shadowBlur = 22; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+
+    // Particles
+    for (const p of particles) {
+      ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+
+  function loop(ts) {
+    if (window._manualCapture) return;
+    const dt = Math.min(0.033, (ts - lastTs) / 1000); lastTs = ts;
+    step(dt); draw();
+    if (running || particles.length > 0) animId = requestAnimationFrame(loop);
+  }
+
+  window._step = (dt) => { step(dt); draw(); };
+  window._setPlayerCenter = (x) => { playerX = Math.max(8, Math.min(W - PAD_W - 8, x - PAD_W / 2)); };
+  window._state = () => ({ running, pScore, aiScore, rally, bestRally, bx: ball.x, by: ball.y });
+
+  document.getElementById('playBtn').addEventListener('click', startMatch);
+  document.getElementById('retryBtn').addEventListener('click', startMatch);
+
+  applySkin(); draw();
+})();
+</script>
+</body>
+</html>
