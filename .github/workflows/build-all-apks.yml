@@ -1,0 +1,41 @@
+name: Build All 9 Neon Game APKs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [{"slug": "cyber-rider-2d", "name": "Cyber Rider 2D", "pkg": "com.mohsin.cyberrider2d", "artifact": "Cyber-Rider-2D-APK"}, {"slug": "neon-dash-2d", "name": "Neon Dash 2D", "pkg": "com.mohsin.neondash2d", "artifact": "Neon-Dash-2D-APK"}, {"slug": "neon-orbit-2d", "name": "Neon Orbit 2D", "pkg": "com.mohsin.neonorbit2d", "artifact": "Neon-Orbit-2D-APK"}, {"slug": "neon-brick-2d", "name": "Neon Brick 2D", "pkg": "com.mohsin.neonbrick2d", "artifact": "Neon-Brick-2D-APK"}, {"slug": "neon-snake-2d", "name": "Neon Snake 2D", "pkg": "com.mohsin.neonsnake2d", "artifact": "Neon-Snake-2D-APK"}, {"slug": "neon-pong-2d", "name": "Neon Pong 2D", "pkg": "com.mohsin.neonpong2d", "artifact": "Neon-Pong-2D-APK"}, {"slug": "neon-invaders-2d", "name": "Neon Invaders 2D", "pkg": "com.mohsin.neoninvaders2d", "artifact": "Neon-Invaders-2D-APK"}, {"slug": "neon-flap-2d", "name": "Neon Flap 2D", "pkg": "com.mohsin.neonflap2d", "artifact": "Neon-Flap-2D-APK"}, {"slug": "neon-dodge-2d", "name": "Neon Dodge 2D", "pkg": "com.mohsin.neondodge2d", "artifact": "Neon-Dodge-2D-APK"}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Configure Capacitor & Android
+        run: |
+          mkdir -p www
+          cp "games/${{ matrix.game.slug }}/index.html" www/index.html
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "${{ matrix.game.name }}" "${{ matrix.game.pkg }}" --web-dir www
+          npx cap add android
+          npx cap sync android
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.game.artifact }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
