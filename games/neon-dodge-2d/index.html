@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>NEON DODGE 2D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #060313; color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #app {
+    position: relative;
+    width: 100%; max-width: 540px; height: 100%; max-height: 960px;
+    background: radial-gradient(circle at 50% 25%, #160a33 0%, #060313 72%);
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    padding: 64px 16px 24px;
+  }
+  #hud {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 14px; background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(244, 114, 182, 0.35); border-radius: 14px;
+    font-weight: 800; z-index: 2;
+  }
+  .hud-block { display: flex; flex-direction: column; }
+  .hud-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+  .hud-val { font-size: 24px; color: #e0f2fe; text-shadow: 0 0 12px rgba(56, 189, 248, 0.7); }
+  .hud-val.pink { color: #f472b6; text-shadow: 0 0 12px rgba(244, 114, 182, 0.7); }
+  .hud-val.gold { color: #fde047; text-shadow: 0 0 12px rgba(250, 204, 21, 0.7); }
+  #canvasWrap {
+    position: relative; width: 100%; max-width: 480px; aspect-ratio: 3 / 4;
+    border-radius: 18px; border: 2px solid rgba(244, 114, 182, 0.55);
+    box-shadow: 0 0 36px rgba(244, 114, 182, 0.25), inset 0 0 28px rgba(0,0,0,0.75);
+    overflow: hidden; background: #070417;
+  }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(6, 3, 19, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .badge {
+    font-size: 12px; font-weight: 800; letter-spacing: 1.5px;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(244, 114, 182, 0.16); border: 1px solid #f472b6; color: #fbcfe8;
+    margin-bottom: 12px; text-transform: uppercase;
+  }
+  h1 {
+    font-size: 38px; font-weight: 900; letter-spacing: 1px;
+    background: linear-gradient(90deg, #f472b6, #fde047, #22d3ee);
+    -webkit-background-clip: text; color: transparent; margin-bottom: 6px;
+  }
+  .sub { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+  .skins-title { font-size: 12px; color: #94a3b8; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; margin-bottom: 8px; }
+  .skins { display: flex; gap: 10px; margin-bottom: 22px; flex-wrap: wrap; justify-content: center; }
+  .skin-card {
+    padding: 10px 12px; border-radius: 12px; border: 2px solid rgba(148,163,184,0.25);
+    background: rgba(15, 23, 42, 0.85); cursor: pointer; min-width: 104px;
+  }
+  .skin-card.active { transform: translateY(-2px); border-color: #fff; box-shadow: 0 0 18px rgba(255,255,255,0.22); }
+  .swatch { width: 34px; height: 14px; border-radius: 999px; margin: 0 auto 6px; }
+  .skin-name { font-size: 12px; font-weight: 800; color: #f8fafc; }
+  .btn-play {
+    padding: 14px 44px; border: none; border-radius: 999px;
+    background: linear-gradient(90deg, #ec4899, #f59e0b);
+    color: #fff; font-size: 20px; font-weight: 900; letter-spacing: 1px;
+    cursor: pointer; box-shadow: 0 0 28px rgba(236, 72, 153, 0.55);
+  }
+  .stats-row { display: flex; gap: 16px; margin: 14px 0 22px; }
+  .stat-pill {
+    padding: 10px 18px; border-radius: 12px;
+    background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148,163,184,0.25);
+  }
+  .stat-pill b { display: block; font-size: 22px; color: #fde047; }
+  .stat-pill span { font-size: 11px; color: #94a3b8; text-transform: uppercase; }
+  #hint { font-size: 13px; color: #94a3b8; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hud-block"><span class="hud-label">Score</span><span id="scoreVal" class="hud-val">0</span></div>
+    <div class="hud-block" style="align-items:center;"><span class="hud-label">Coins</span><span id="coinVal" class="hud-val pink">0</span></div>
+    <div class="hud-block" style="align-items:flex-end;"><span class="hud-label">Best</span><span id="bestVal" class="hud-val gold">0</span></div>
+  </div>
+
+  <div id="canvasWrap">
+    <canvas id="game" width="480" height="640"></canvas>
+
+    <div id="startOverlay" class="overlay">
+      <div class="badge">Day 9 • 3-Lane Neon Highway</div>
+      <h1>NEON DODGE 2D</h1>
+      <div class="sub">Zero AutoPilot • 3 Car Skins • Dodge & Score</div>
+      <div class="skins-title">Choose Your Ride</div>
+      <div class="skins">
+        <div class="skin-card active" data-skin="cyan">
+          <div class="swatch" style="background:linear-gradient(90deg,#06b6d4,#67e8f9);box-shadow:0 0 10px #22d3ee;"></div>
+          <div class="skin-name">Cyber Cyan</div>
+        </div>
+        <div class="skin-card" data-skin="gold">
+          <div class="swatch" style="background:linear-gradient(90deg,#f59e0b,#fde047);box-shadow:0 0 10px #facc15;"></div>
+          <div class="skin-name">Solar Gold</div>
+        </div>
+        <div class="skin-card" data-skin="crimson">
+          <div class="swatch" style="background:linear-gradient(90deg,#ec4899,#fb7185);box-shadow:0 0 10px #f43f5e;"></div>
+          <div class="skin-name">Crimson Drift</div>
+        </div>
+      </div>
+      <button id="playBtn" class="btn-play">PLAY</button>
+    </div>
+
+    <div id="overOverlay" class="overlay hidden">
+      <div class="badge" style="border-color:#f43f5e;color:#fda4af;background:rgba(244,63,94,0.18);">Collision</div>
+      <h1 style="background:linear-gradient(90deg,#fb7185,#f59e0b);-webkit-background-clip:text;">GAME OVER</h1>
+      <div class="stats-row">
+        <div class="stat-pill"><b id="finalScore">0</b><span>Score</span></div>
+        <div class="stat-pill"><b id="finalBest">0</b><span>Best</span></div>
+      </div>
+      <button id="retryBtn" class="btn-play">RETRY</button>
+    </div>
+  </div>
+
+  <div id="hint">◀ ▶ / Tap Left-Right to Switch Lanes!</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const startOverlay = document.getElementById('startOverlay');
+  const overOverlay = document.getElementById('overOverlay');
+  const scoreEl = document.getElementById('scoreVal');
+  const coinEl = document.getElementById('coinVal');
+  const bestEl = document.getElementById('bestVal');
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalBestEl = document.getElementById('finalBest');
+  const canvasWrap = document.getElementById('canvasWrap');
+
+  const LANES = [100, 240, 380];
+  const SKINS = {
+    cyan:    { body: '#22d3ee', glass: '#cffafe', glow: '#06b6d4', border: 'rgba(34,211,238,0.55)' },
+    gold:    { body: '#fde047', glass: '#fef9c3', glow: '#f59e0b', border: 'rgba(250,204,21,0.55)' },
+    crimson: { body: '#fb7185', glass: '#ffe4e6', glow: '#ec4899', border: 'rgba(244,63,94,0.55)' }
+  };
+
+  let activeSkin = 'cyan';
+  let bestScore = parseInt(localStorage.getItem('neon_dodge_best') || '0', 10);
+  bestEl.textContent = bestScore;
+
+  let lane = 1, carX = LANES[1], carY = H - 108;
+  let traffic = [], coins = [], particles = [];
+  let roadOffset = 0, score = 0, coinCount = 0, spawnTimer = 0.7, speed = 280;
+  let running = false, animId = null, lastTs = 0;
+
+  function applySkin() {
+    const s = SKINS[activeSkin];
+    canvasWrap.style.borderColor = s.border;
+    canvasWrap.style.boxShadow = `0 0 36px ${s.glow}44, inset 0 0 28px rgba(0,0,0,0.75)`;
+  }
+
+  document.querySelectorAll('.skin-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.skin-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      activeSkin = card.dataset.skin;
+      applySkin(); draw();
+    });
+  });
+
+  function spawnBurst(x, y, color, count = 16) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 200;
+      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color });
+    }
+  }
+
+  function startGame() {
+    lane = 1; carX = LANES[1];
+    traffic = []; coins = []; particles = [];
+    score = 0; coinCount = 0; speed = 290; spawnTimer = 0.5;
+    scoreEl.textContent = '0'; coinEl.textContent = '0';
+    startOverlay.classList.add('hidden');
+    overOverlay.classList.add('hidden');
+    running = true;
+    lastTs = performance.now();
+    if (animId) cancelAnimationFrame(animId);
+    if (!window._manualCapture) loop(lastTs);
+  }
+
+  function endGame() {
+    running = false;
+    spawnBurst(carX, carY, '#fb7185', 28);
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem('neon_dodge_best', String(bestScore));
+      bestEl.textContent = bestScore;
+    }
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = bestScore;
+    overOverlay.classList.remove('hidden');
+  }
+
+  function setLane(l) { lane = Math.max(0, Math.min(2, l)); }
+
+  window.addEventListener('keydown', e => {
+    if (!running) return;
+    if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') setLane(lane - 1);
+    if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') setLane(lane + 1);
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!running) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    setLane(x < 0.5 ? lane - 1 : lane + 1);
+  });
+
+  function step(dt) {
+    if (!running) return;
+    speed = Math.min(540, speed + dt * 14);
+    roadOffset = (roadOffset + speed * dt) % 64;
+    carX += (LANES[lane] - carX) * Math.min(1, dt * 16);
+
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      const blockedLane = Math.floor(Math.random() * 3);
+      const colors = ['#f43f5e', '#a855f7', '#fb923c'];
+      traffic.push({ lane: blockedLane, x: LANES[blockedLane], y: -60, w: 58, h: 92, color: colors[Math.floor(Math.random() * colors.length)], passed: false });
+      const freeLanes = [0, 1, 2].filter(l => l !== blockedLane);
+      const coinLane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+      coins.push({ lane: coinLane, x: LANES[coinLane], y: -120, r: 14 });
+      spawnTimer = Math.max(0.58, 1.0 - (speed - 290) * 0.0012);
+    }
+
+    for (const tr of traffic) {
+      tr.y += speed * dt;
+      if (!tr.passed && tr.y > carY + 50) { tr.passed = true; score += 10; scoreEl.textContent = score; }
+      if (Math.abs(tr.x - carX) < 42 && Math.abs(tr.y - carY) < 76) { endGame(); return; }
+    }
+    traffic = traffic.filter(tr => tr.y < H + 80);
+
+    coins = coins.filter(c => {
+      c.y += speed * dt;
+      if (Math.abs(c.x - carX) < 40 && Math.abs(c.y - carY) < 52) {
+        coinCount++; score += 25;
+        coinEl.textContent = coinCount; scoreEl.textContent = score;
+        spawnBurst(c.x, c.y, '#fde047', 12);
+        return false;
+      }
+      return c.y < H + 40;
+    });
+
+    particles = particles.filter(p => p.life > 0.04);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 2.1; }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#070417'; ctx.fillRect(0, 0, W, H);
+    // Road side neon rails
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.25)';
+    ctx.fillRect(24, 0, 6, H); ctx.fillRect(W - 30, 0, 6, H);
+
+    // Moving dashed lane dividers
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+    for (let y = roadOffset - 64; y < H; y += 64) {
+      ctx.fillRect(168, y, 5, 34);
+      ctx.fillRect(308, y, 5, 34);
+    }
+
+    // Energy coins
+    for (const c of coins) {
+      ctx.save(); ctx.shadowColor = '#facc15'; ctx.shadowBlur = 18;
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x - 3, c.y - 3, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Traffic cars
+    for (const tr of traffic) {
+      ctx.save(); ctx.shadowColor = tr.color; ctx.shadowBlur = 16; ctx.fillStyle = tr.color;
+      ctx.beginPath(); ctx.roundRect(tr.x - tr.w / 2, tr.y - tr.h / 2, tr.w, tr.h, 12); ctx.fill();
+      ctx.fillStyle = '#060313';
+      ctx.fillRect(tr.x - 19, tr.y - 16, 38, 22);
+      ctx.restore();
+    }
+
+    // Player car
+    const sk = SKINS[activeSkin];
+    ctx.save(); ctx.shadowColor = sk.glow; ctx.shadowBlur = 22; ctx.fillStyle = sk.body;
+    ctx.beginPath(); ctx.roundRect(carX - 28, carY - 46, 56, 92, 14); ctx.fill();
+    ctx.fillStyle = sk.glass;
+    ctx.beginPath(); ctx.roundRect(carX - 18, carY - 22, 36, 26, 6); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(carX - 20, carY - 44, 10, 6); ctx.fillRect(carX + 10, carY - 44, 10, 6);
+    ctx.restore();
+
+    // Particles
+    for (const p of particles) {
+      ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+
+  function loop(ts) {
+    if (window._manualCapture) return;
+    const dt = Math.min(0.033, (ts - lastTs) / 1000); lastTs = ts;
+    step(dt); draw();
+    if (running || particles.length > 0) animId = requestAnimationFrame(loop);
+  }
+
+  window._step = (dt) => { step(dt); draw(); };
+  window._setLane = setLane;
+  window._endGame = endGame;
+  window._state = () => {
+    const threat = traffic.find(tr => tr.y > carY - 220 && tr.y < carY + 60);
+    const safeLane = threat ? [0, 1, 2].find(l => l !== threat.lane) : lane;
+    return { running, score, coinCount, bestScore, lane, safeLane };
+  };
+
+  document.getElementById('playBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+
+  applySkin(); draw();
+})();
+</script>
+</body>
+</html>
