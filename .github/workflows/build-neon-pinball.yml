@@ -1,0 +1,42 @@
+name: Build & Upload Neon Pinball 3D APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build_and_upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Configure Capacitor & Build APK
+        run: |
+          mkdir -p www
+          cp games/neon-pinball-3d/index.html www/index.html
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Neon Pinball 3D" "com.mohsin.neonpinball3d" --web-dir www
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Upload APK to Supabase
+        env:
+          SB_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SB_URL: https://rfqilrckgrmgciyncnui.supabase.co
+        run: |
+          curl -fsSL -X POST \
+            "$SB_URL/storage/v1/object/apks/Neon-Pinball-3D.apk" \
+            -H "apikey: $SB_KEY" \
+            -H "Authorization: Bearer $SB_KEY" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            -H "x-upsert: true" \
+            --data-binary "@android/app/build/outputs/apk/debug/app-debug.apk"
+          echo "Uploaded Neon-Pinball-3D.apk!"
